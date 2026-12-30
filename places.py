@@ -10,11 +10,10 @@ import json
 import os
 import sys
 import urllib.parse
-import urllib.request
 from collections import defaultdict
 from datetime import datetime
 
-from publish import HERE, KST, ROMAN, need, https
+from publish import HERE, KST, ROMAN, get_json, need, https
 
 DATA = os.path.join(HERE, "data")
 GWANGJU_GU = ("동구", "서구", "남구", "북구", "광산구")
@@ -45,8 +44,7 @@ def fetch_all(url, rows, **params):
     out, page = [], 1
     while True:
         q = dict(params, serviceKey=key, pageNo=page, numOfRows=rows)
-        with urllib.request.urlopen(url + "?" + urllib.parse.urlencode(q), timeout=90) as r:
-            d = json.loads(r.read().decode("utf-8"))
+        d = get_json(url + "?" + urllib.parse.urlencode(q), timeout=90)
         body = d["response"]["body"]
         items = (body.get("items") or {}).get("item") or [] if isinstance(body.get("items"), dict) else []
         if isinstance(items, dict):
@@ -122,11 +120,15 @@ def travel(now):
 
 def main():
     now = datetime.now(KST).strftime("%Y-%m-%d %H:%M")
+    failed = []
     for name, fn in (("보호센터", shelters), ("동물병원", hospitals), ("반려동반", travel)):
         try:
             print(name, fn(now))
         except Exception as e:  # 한 API 가 실패해도 나머지는 갱신
             print(name, "실패:", e, file=sys.stderr)
+            failed.append(name)
+    if failed:  # 받은 것은 저장되고, 실행은 '실패'로 표시되어 알림이 온다
+        sys.exit("못 받은 자료: " + ", ".join(failed))
 
 
 if __name__ == "__main__":

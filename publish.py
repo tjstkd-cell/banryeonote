@@ -15,6 +15,7 @@
 """
 import argparse
 import html
+import http.client
 import http.server
 import json
 import os
@@ -22,6 +23,7 @@ import random
 import secrets
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -77,6 +79,25 @@ def need(name):
 
 
 # ------------------------------------------------------------ 공공데이터
+RETRY_WAITS = (10, 20, 40, 60)  # 끊기면 이만큼(초) 쉬고 다시 시도 → 모두 5번
+
+
+def get_json(url, timeout=60):
+    """공공데이터 받기. 서버가 자주 끊겨서 다시 시도한다. (로그에 인증키가 남지 않게 주소는 찍지 않는다)"""
+    for i in range(len(RETRY_WAITS) + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except (OSError, http.client.HTTPException, ValueError) as e:
+            # 400번대는 다시 해도 같은 결과라 바로 멈춘다 (429 = 잠시 뒤 다시 오라는 뜻이라 예외)
+            if isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429:
+                raise
+            if i == len(RETRY_WAITS):
+                raise
+            print(f"연결 실패 {i + 1}번째 ({type(e).__name__}), {RETRY_WAITS[i]}초 뒤 다시 시도", flush=True)
+            time.sleep(RETRY_WAITS[i])
+
+
 def fetch_animals(days):
     key = need("DATA_GO_KR_KEY")
     end = datetime.now(KST)
@@ -86,8 +107,7 @@ def fetch_animals(days):
         q = urllib.parse.urlencode({
             "serviceKey": key, "_type": "json", "bgnde": start.strftime("%Y%m%d"),
             "endde": end.strftime("%Y%m%d"), "state": "protect", "pageNo": page, "numOfRows": 500})
-        with urllib.request.urlopen(API_BASE + "abandonmentPublic_v2?" + q, timeout=60) as r:
-            data = json.loads(r.read().decode("utf-8"))
+        data = get_json(API_BASE + "abandonmentPublic_v2?" + q)
         body = data.get("response", {}).get("body", {})
         items = (body.get("items") or {}).get("item") or []
         if isinstance(items, dict):

@@ -42,13 +42,12 @@ def slim(a):
 
 def lost(now):
     """분실 신고 동물 (신고자 이름은 넣지 않는다)."""
-    import urllib.parse, urllib.request
-    from publish import need
+    import urllib.parse
+    from publish import get_json, need
     out, page = [], 1
     while True:
         q = {"serviceKey": need("DATA_GO_KR_KEY"), "_type": "json", "pageNo": page, "numOfRows": 500}
-        with urllib.request.urlopen("https://apis.data.go.kr/1543061/lossInfoService/lossInfo?" + urllib.parse.urlencode(q), timeout=60) as r:
-            body = json.loads(r.read().decode("utf-8"))["response"]["body"]
+        body = get_json("https://apis.data.go.kr/1543061/lossInfoService/lossInfo?" + urllib.parse.urlencode(q))["response"]["body"]
         items = (body.get("items") or {}).get("item") or [] if isinstance(body.get("items"), dict) else []
         if isinstance(items, dict):
             items = [items]
